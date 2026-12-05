@@ -37,7 +37,7 @@ async function api(req,env){
  if(!me)return json({error:"سجل دخولك أولاً"},401);
  await env.DB.prepare("UPDATE members SET last_seen=? WHERE id=?").bind(now(),me.id).run();
  if(p==="/api/members"){const rows=await env.DB.prepare("SELECT * FROM members WHERE banned=0 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'crown_prince' THEN 1 ELSE 2 END, joined_at DESC").all();return json({members:(rows.results||[]).map(safe),count:rows.results?.length||0});}
- if(p==="/api/messages"){
+ if(p==="/api/messages"&&req.method==="GET"){
   const peer=u.searchParams.get("with"),limit=Math.min(100,Math.max(1,Number(u.searchParams.get("limit")||60)));
   let rows;
   if(peer)rows=await env.DB.prepare("SELECT x.*,a.nickname AS sender_name FROM messages x JOIN members a ON a.id=x.sender_id WHERE (x.sender_id=? AND x.recipient_id=?) OR (x.sender_id=? AND x.recipient_id=?) ORDER BY x.created_at DESC LIMIT ?").bind(me.id,peer,peer,me.id,limit).all();
@@ -100,6 +100,7 @@ async function api(req,env){
   else if(action==="unban"){await env.DB.prepare("UPDATE members SET banned=0 WHERE id=?").bind(target.id).run();}
   else if(action==="delete"){await env.DB.prepare("DELETE FROM messages WHERE sender_id=? OR recipient_id=?").bind(target.id,target.id).run();await env.DB.prepare("DELETE FROM sessions WHERE member_id=?").bind(target.id).run();await env.DB.prepare("DELETE FROM members WHERE id=?").bind(target.id).run();}
   else if(action==="chat_lock"){await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('chat_locked',?)").bind(b.locked?"1":"0").run();}
+  else if(action==="transfer"){if(target.id===me.id)return json({error:"اختر عضواً آخر لنقل الملكية إليه"},400);await env.DB.prepare("UPDATE members SET role='crown_prince' WHERE id=?").bind(me.id).run();await env.DB.prepare("UPDATE members SET role='owner' WHERE id=?").bind(target.id).run();}
   else return json({error:"إجراء غير معروف"},400);
   await audit(env,me,"owner_"+action,target.id,JSON.stringify(b));return json({ok:true});
  }
