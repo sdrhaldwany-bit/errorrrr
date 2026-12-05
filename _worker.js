@@ -6,21 +6,6 @@ const level=role=>Math.max(0,roles.indexOf(role));
 const body=async req=>{try{return await req.json()}catch{return {}}};
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value)))),b=>b.toString(16).padStart(2,"0")).join("");
 const cookieToken=req=>{
- const passwordBytes=new TextEncoder().encode(String(value));
- const saltBytes=new TextEncoder().encode(String(salt));
- if(saltBytes.byteLength<16)throw new TypeError("PBKDF2 salt must be at least 16 bytes");
- onStage?.("importKey");
- const material=await crypto.subtle.importKey("raw",passwordBytes,{name:"PBKDF2"},false,["deriveBits"]);
- onStage?.("deriveBits");
- const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:saltBytes,iterations:120000,hash:"SHA-256"},material,256);
- onStage?.("complete");
- return hex(bits);
-};
-const getBootstrapHash=async env=>{
- const stored=await env.DB.prepare("SELECT value FROM settings WHERE key='bootstrap_hash'").first();
- return String(stored?.value||env.OWNER_BOOTSTRAP_HASH||"");
-};
-const cookieToken=req=>{
  const auth=req.headers.get("authorization")||"";
  return auth.startsWith("Bearer ")?auth.slice(7).trim():"";
 };
