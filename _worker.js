@@ -26,7 +26,7 @@ const member=async(req,env)=>{
  return await env.DB.prepare("SELECT m.* FROM sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND m.banned=0").bind(tokenHash,now()).first();
 };
 const audit=async(env,actor,action,targetId,details="")=>{
- await env.DB.prepare("INSERT INTO audit(id,actor_id,action,target_id,details,created_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),actor.id,String(action),targetId||null,String(details||""),now()).run();
+ try{await env.DB.prepare("INSERT INTO audit(id,actor_id,action,target_id,details,created_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),actor.id,String(action),targetId||null,String(details||""),now()).run();}catch(e){console.error("audit_write_failed",String(e));}
 };
 const safe=m=>({id:m.id,nickname:m.nickname,role:m.role,banned:!!m.banned,muted:!!(m.muted_until>now()),muted_until:m.muted_until||0,joined_at:m.joined_at,last_seen:m.last_seen});
 async function ownerCount(env){const r=await env.DB.prepare("SELECT COUNT(*) AS n FROM members WHERE role='owner' AND banned=0").first();return r?.n||0;}
@@ -126,7 +126,7 @@ async function api(req,env){
   if(me.role!=="owner")return json({error:"للمالك فقط"},403);
   const b=await body(req),pass=String(b.password||"");if(pass.length<8)return json({error:"اجعل كلمة المرور 8 أحرف على الأقل"},400);
   const salt=crypto.randomUUID(),digest=await passwordHash(pass,salt);
-  await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('owner_password',?)").bind(salt+":"+digest),env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('bootstrap_hash',?)").bind(salt+":"+digest)]);await audit(env,me,"owner_password_changed",me.id,"Updated owner login and bootstrap credentials");return json({ok:true});
+  await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('owner_password',?)").bind(salt+":"+digest).run();await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('bootstrap_hash',?)").bind(salt+":"+digest).run();await audit(env,me,"owner_password_changed",me.id,"Updated owner login and bootstrap credentials");return json({ok:true});
  }
  if(p==="/api/owner/action"&&req.method==="POST"){
   if(me.role!=="owner")return json({error:"للمالك فقط"},403);
