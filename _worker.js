@@ -31,7 +31,7 @@ async function api(req,env){
   if(!me)return json({error:"سجل دخولك أولاً"},401);
   const b=await body(req),count=await ownerCount(env);
   if(count>0)return json({error:"تم إعداد المالك مسبقاً"},403);
-  if(!env.OWNER_BOOTSTRAP_PASSWORD||b.password!==env.OWNER_BOOTSTRAP_PASSWORD)return json({error:"كلمة المرور غير صحيحة"},403);
+  const [bootSalt,bootDigest]=String(env.OWNER_BOOTSTRAP_HASH||"").split(":");if(!bootDigest||(await passwordHash(String(b.password||""),bootSalt))!==bootDigest)return json({error:"كلمة المرور غير صحيحة"},403);
   await env.DB.prepare("UPDATE members SET role='owner' WHERE id=?").bind(me.id).run();await audit(env,{...me,role:"owner"},"owner_bootstrap",me.id);return json({ok:true});
  }
  if(!me)return json({error:"سجل دخولك أولاً"},401);
@@ -78,7 +78,7 @@ async function api(req,env){
   const stored=await env.DB.prepare("SELECT value FROM settings WHERE key='owner_password'").first();
   let ok=false;
   if(stored?.value){const [salt,digest]=stored.value.split(":");ok=(await passwordHash(String(b.password||""),salt))===digest;}
-  else ok=!!env.OWNER_BOOTSTRAP_PASSWORD&&b.password===env.OWNER_BOOTSTRAP_PASSWORD;
+  else {const [bootSalt,bootDigest]=String(env.OWNER_BOOTSTRAP_HASH||"").split(":");ok=!!bootDigest&&(await passwordHash(String(b.password||""),bootSalt))===bootDigest;}
   return ok?json({ok:true}):json({error:"كلمة مرور الملك غير صحيحة"},403);
  }
  if(p==="/api/owner/password"&&req.method==="POST"){
