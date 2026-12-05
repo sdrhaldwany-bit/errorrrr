@@ -6,9 +6,15 @@ const level=role=>Math.max(0,roles.indexOf(role));
 const body=async req=>{try{return await req.json()}catch{return {}}};
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 const hash=async value=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value))));
-const passwordHash=async(value,salt)=>{
- const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(String(value)),"PBKDF2",false,["deriveBits"]);
- const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(String(salt)),iterations:120000,hash:"SHA-256"},material,256);
+const passwordHash=async(value,salt,onStage)=>{
+ const passwordBytes=new TextEncoder().encode(String(value));
+ const saltBytes=new TextEncoder().encode(String(salt));
+ if(saltBytes.byteLength<16)throw new TypeError("PBKDF2 salt must be at least 16 bytes");
+ onStage?.("importKey");
+ const material=await crypto.subtle.importKey("raw",passwordBytes,{name:"PBKDF2"},false,["deriveBits"]);
+ onStage?.("deriveBits");
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:saltBytes,iterations:120000,hash:{name:"SHA-256"}},material,256);
+ onStage?.("complete");
  return hex(bits);
 };
 const getBootstrapHash=async env=>{
@@ -35,10 +41,11 @@ async function api(req,env){
  if(p==="/api/health")return json({ok:true,app:"alshabah"});
  if(p==="/api/health/deep"&&req.method==="GET"){
   const checks={crypto:false,database:false,requiredTables:false,bootstrapFormat:false};
-  let cryptoError=null,dbError=null;
+  let cryptoError=null,cryptoStage=null,dbError=null;
   try{
-   const probeA=await passwordHash("alshabah-runtime-probe","alshabah-fixed-probe-salt");
-   const probeB=await passwordHash("alshabah-runtime-probe","alshabah-fixed-probe-salt");
+   const track=stage=>{cryptoStage=stage;};
+   const probeA=await passwordHash("alshabah-runtime-probe","alshabah-fixed-probe-salt",track);
+   const probeB=await passwordHash("alshabah-runtime-probe","alshabah-fixed-probe-salt",track);
    checks.crypto=/^[0-9a-f]{64}$/i.test(probeA)&&probeA===probeB;
   }catch(e){cryptoError=String(e?.name||"CryptoError");}
   try{
@@ -49,7 +56,7 @@ async function api(req,env){
    const bootstrap=await getBootstrapHash(env),parts=bootstrap.split(":");
    checks.bootstrapFormat=parts.length===2&&parts[0].length>=16&&/^[0-9a-f]{64}$/i.test(parts[1]);
    checks.database=true;
-   return json({ok:checks.crypto&&checks.database&&checks.requiredTables&&checks.bootstrapFormat,checks,counts,cryptoError});
+   return json({ok:checks.crypto&&checks.database&&checks.requiredTables&&checks.bootstrapFormat,checks,counts,cryptoError,cryptoStage});
   }catch(e){dbError=String(e?.name||"DatabaseError");}
   return json({ok:false,checks,cryptoError,dbError},500);
  }
@@ -133,7 +140,7 @@ async function api(req,env){
    if(!supplied)return json({error:"أدخل رمز التأسيس أولاً."},400);
    if(supplied.length>256)return json({error:"رمز التأسيس طويل جداً."},400);
    stage="verify_password";
-   const ok=(await passwordHash(supplied,parts[0]))===parts[1];
+   const ok=(await passwordHash(supplied,parts[0],s=>stage="verify_password/"+s))===parts[1];
    if(!ok)return json({error:"كلمة مرور التأسيس غير صحيحة"},403);
    stage="assign_owner";
    await env.DB.prepare("UPDATE members SET role='owner' WHERE id=? AND NOT EXISTS (SELECT 1 FROM members WHERE role='owner' AND banned=0)").bind(me.id).run();
