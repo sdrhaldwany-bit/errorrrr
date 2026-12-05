@@ -11,7 +11,10 @@ const passwordHash=async(value,salt)=>{
  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(String(salt)),iterations:120000,hash:"SHA-256"},material,256);
  return hex(bits);
 };
-const getBootstrapHash=async env=>String(env.OWNER_BOOTSTRAP_HASH||"");
+const getBootstrapHash=async env=>{
+ const stored=await env.DB.prepare("SELECT value FROM settings WHERE key='bootstrap_hash'").first();
+ return String(stored?.value||env.OWNER_BOOTSTRAP_HASH||"");
+};
 const cookieToken=req=>{
  const auth=req.headers.get("authorization")||"";
  return auth.startsWith("Bearer ")?auth.slice(7).trim():"";
