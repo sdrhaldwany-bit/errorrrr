@@ -38,7 +38,7 @@ async function api(req,env){
  }
  if(!me)return json({error:"سجل دخولك أولاً"},401);
  await env.DB.prepare("UPDATE members SET last_seen=? WHERE id=?").bind(now(),me.id).run();
- if(p==="/api/members"){const rows=await env.DB.prepare("SELECT * FROM members WHERE banned=0 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'crown_prince' THEN 1 ELSE 2 END, joined_at DESC").all();return json({members:(rows.results||[]).map(safe),count:rows.results?.length||0});}
+ if(p==="/api/members"){const rows=me.role==="owner"?await env.DB.prepare("SELECT * FROM members ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'crown_prince' THEN 1 ELSE 2 END, joined_at DESC").all():await env.DB.prepare("SELECT * FROM members WHERE banned=0 ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'crown_prince' THEN 1 ELSE 2 END, joined_at DESC").all();return json({members:(rows.results||[]).map(safe),count:rows.results?.length||0});}
  if(p==="/api/messages"&&req.method==="GET"){
   const peer=u.searchParams.get("with"),limit=Math.min(100,Math.max(1,Number(u.searchParams.get("limit")||60)));
   let rows;
@@ -51,7 +51,7 @@ async function api(req,env){
   if(!text)return json({error:"اكتب رسالة أولاً"},400);
   if(me.muted_until>now())return json({error:"أنت مكتوم حالياً"},403);
   const locked=(await env.DB.prepare("SELECT value FROM settings WHERE key='chat_locked'").first())?.value==="1";
-  if(locked&&level(me.role)<level("admin"))return json({error:"المحادثة العامة مغلقة مؤقتاً"},403);
+  if(locked&&!peer&&level(me.role)<level("admin"))return json({error:"المحادثة العامة مغلقة مؤقتاً"},403);
   if(peer){const target=await env.DB.prepare("SELECT id,banned FROM members WHERE id=?").bind(peer).first();if(!target||target.banned)return json({error:"العضو غير موجود"},404);}
   await env.DB.prepare("INSERT INTO messages(id,sender_id,recipient_id,body,created_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),me.id,peer,text,now()).run();return json({ok:true});
  }
