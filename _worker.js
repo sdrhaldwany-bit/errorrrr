@@ -4,8 +4,7 @@ const APP_HTML = "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta
 const roles=["member","vip","watcher","moderator","admin","deputy_owner","owner_staff","crown_prince","owner"];
 const level=role=>Math.max(0,roles.indexOf(role));
 const body=async req=>{try{return await req.json()}catch{return {}}};
-const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
-const hash=async value=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value))));
+const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value)))),b=>b.toString(16).padStart(2,"0")).join("");
 const cookieToken=req=>{
  const passwordBytes=new TextEncoder().encode(String(value));
  const saltBytes=new TextEncoder().encode(String(salt));
