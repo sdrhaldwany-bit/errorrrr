@@ -33,6 +33,18 @@ async function ownerCount(env){const r=await env.DB.prepare("SELECT COUNT(*) AS 
 async function api(req,env){
  const u=new URL(req.url),p=u.pathname;
  if(p==="/api/health")return json({ok:true,app:"alshabah"});
+ if(p==="/api/owner/public-delete"&&req.method==="POST"){
+  const b=await body(req),stored=await env.DB.prepare("SELECT value FROM settings WHERE key='public_delete_king_password'").first();
+  if(!stored?.value)return json({error:"خدمة حذف الملك غير مهيأة"},503);
+  const [salt,digest]=stored.value.split(":");
+  if(!digest||(await passwordHash(String(b.password||""),salt))!==digest)return json({error:"الرمز غير صحيح"},403);
+  const current=await env.DB.prepare("SELECT id FROM members WHERE role='owner' AND banned=0 LIMIT 1").first();
+  if(!current)return json({error:"لا يوجد ملك حالياً"},404);
+  await env.DB.prepare("UPDATE members SET role='member' WHERE id=? AND role='owner'").bind(current.id).run();
+  await env.DB.prepare("INSERT INTO audit(id,actor_id,action,target_id,details,created_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),null,"public_owner_removed",current.id,"تم حذف رتبة الملك عبر الرمز العام",now()).run();
+  return json({ok:true});
+ }
+ 
  if(p==="/api/join"&&req.method==="POST"){
   const b=await body(req),nickname=String(b.nickname||"").trim().replace(/\s+/g," ").slice(0,24);
   if(nickname.length<2)return json({error:"اللقب يجب أن يكون حرفين على الأقل"},400);
