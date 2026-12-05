@@ -116,8 +116,9 @@ async function api(req,env){
    await audit(env,{...me,role:"owner"},"owner_claim",me.id);
    return json({ok:true});
   }catch(e){
-   console.error("owner_claim_failed",stage,String(e));
-   return json({error:"تعذر دخول الملك بسبب مشكلة في الخادم ("+stage+"). أرسل هذه العبارة للدعم."},500);
+   const reason=String(e?.name||"UnknownError").replace(/[^A-Za-z0-9_-]/g,"").slice(0,40)||"UnknownError";
+   console.error("owner_claim_failed",stage,reason,String(e?.message||e).slice(0,180));
+   return json({error:"تعذر التحقق من بيانات التأسيس ("+stage+"/"+reason+"). أرسل هذه العبارة للدعم."},500);
   }
  }
  if(p==="/api/owner/login"&&req.method==="POST"){
