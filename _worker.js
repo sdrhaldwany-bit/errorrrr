@@ -93,16 +93,32 @@ async function api(req,env){
   await audit(env,me,action,target.id,JSON.stringify(b));return json({ok:true});
  }
  if(p==="/api/owner/claim"&&req.method==="POST"){
-  if(!me)return json({error:"سجل دخولك أولاً ثم حاول مجدداً"},401);
-  const b=await body(req),count=await ownerCount(env);
-  if(count>0)return json({error:me.role==="owner"?"أنت المالك بالفعل":"تم تعيين المالك مسبقاً"},403);
-  const [bootSalt,bootDigest]=String(await getBootstrapHash(env)).split(":");
-  if(!bootDigest||(await passwordHash(String(b.password||""),bootSalt))!==bootDigest)return json({error:"كلمة المرور غير صحيحة"},403);
-  await env.DB.prepare("UPDATE members SET role='owner' WHERE id=? AND NOT EXISTS (SELECT 1 FROM members WHERE role='owner' AND banned=0)").bind(me.id).run();
-  const check=await env.DB.prepare("SELECT role FROM members WHERE id=?").bind(me.id).first();
-  if(check?.role!=="owner")return json({error:"تم تعيين المالك من عضو آخر"},409);
-  await audit(env,{...me,role:"owner"},"owner_claim",me.id);
-  return json({ok:true});
+  if(!me)return json({error:"انتهت جلستك. ادخل بلقبك أولاً ثم حاول دخول الملك."},401);
+  const b=await body(req);
+  let stage="check_owner";
+  try{
+   const count=await ownerCount(env);
+   if(count>0)return json({error:me.role==="owner"?"أنت الملك بالفعل":"تم تعيين الملك مسبقاً"},403);
+   stage="read_bootstrap";
+   const stored=await getBootstrapHash(env);
+   const parts=stored.split(":");
+   if(parts.length!==2||!parts[0]||!parts[1]||parts[1].length!==64){
+    console.error("owner_claim_invalid_bootstrap_format");
+    return json({error:"إعداد تأسيس الملك غير مكتمل في الخادم. يلزم إصلاح رمز التأسيس."},503);
+   }
+   stage="verify_password";
+   const ok=(await passwordHash(String(b.password||""),parts[0]))===parts[1];
+   if(!ok)return json({error:"كلمة مرور التأسيس غير صحيحة"},403);
+   stage="assign_owner";
+   await env.DB.prepare("UPDATE members SET role='owner' WHERE id=? AND NOT EXISTS (SELECT 1 FROM members WHERE role='owner' AND banned=0)").bind(me.id).run();
+   const check=await env.DB.prepare("SELECT role FROM members WHERE id=?").bind(me.id).first();
+   if(check?.role!=="owner")return json({error:"تعذر تعيين الملك. ربما تم تعيينه من جلسة أخرى."},409);
+   await audit(env,{...me,role:"owner"},"owner_claim",me.id);
+   return json({ok:true});
+  }catch(e){
+   console.error("owner_claim_failed",stage,String(e));
+   return json({error:"تعذر دخول الملك بسبب مشكلة في الخادم ("+stage+"). أرسل هذه العبارة للدعم."},500);
+  }
  }
  if(p==="/api/owner/login"&&req.method==="POST"){
   const b=await body(req);if(me.role!=="owner")return json({error:"هذا المكان للمالك فقط"},403);
