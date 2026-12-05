@@ -36,8 +36,14 @@ async function api(req,env){
  if(p==="/api/owner/public-delete"&&req.method==="POST"){
   const b=await body(req),stored=await env.DB.prepare("SELECT value FROM settings WHERE key='public_delete_king_password'").first();
   if(!stored?.value)return json({error:"خدمة حذف الملك غير مهيأة"},503);
+  const ip=String(req.headers.get("CF-Connecting-IP")||"unknown"),fingerprint=await hash(ip),since=now()-15*60*1000;
+  const attempts=await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE actor_id='public' AND action='public_delete_failed' AND details=? AND created_at>?").bind(fingerprint,since).first();
+  if(Number(attempts?.n||0)>=5)return json({error:"محاولات كثيرة. حاول بعد 15 دقيقة."},429);
   const [salt,digest]=stored.value.split(":");
-  if(!digest||(await passwordHash(String(b.password||""),salt))!==digest)return json({error:"الرمز غير صحيح"},403);
+  if(!digest||(await passwordHash(String(b.password||""),salt))!==digest){
+   await env.DB.prepare("INSERT INTO audit(id,actor_id,action,target_id,details,created_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),"public","public_delete_failed",null,fingerprint,now()).run();
+   return json({error:"الرمز غير صحيح"},403);
+  }
   const current=await env.DB.prepare("SELECT id FROM members WHERE role='owner' AND banned=0 LIMIT 1").first();
   if(!current)return json({error:"لا يوجد ملك حالياً"},404);
   await env.DB.prepare("UPDATE members SET role='member' WHERE id=? AND role='owner'").bind(current.id).run();
