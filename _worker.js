@@ -46,7 +46,8 @@ async function api(req,env){
  }catch(e){if(String(e).includes("UNIQUE"))return json({error:"هذا اللقب مستخدم. اختر لقباً آخر."},409);throw e;}
  return json({ok:true,token});
 }
-const me=await member(req,env);\n if(p==="/api/owner/bootstrap"&&req.method==="POST"){
+const me=await member(req,env);
+ if(p==="/api/owner/bootstrap"&&req.method==="POST"){
   if(!me)return json({error:"سجل دخولك أولاً"},401);
   const b=await body(req),count=await ownerCount(env);
   if(count>0)return json({error:"تم إعداد المالك مسبقاً"},403);
